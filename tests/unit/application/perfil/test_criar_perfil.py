@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -7,6 +8,7 @@ from application.perfil.criar_perfil import CriarPerfilInput, CriarPerfilUseCase
 from domain.aluno.aluno import Aluno
 from domain.aluno.grupo_experimental import GrupoExperimental
 from domain.perfil.dimensoes import Compreensao, Entrada, EstiloProcessamento, Percepcao
+from domain.perfil.pontuacao import PontuacaoIls
 from domain.shared.exceptions import RecursoNaoEncontradoError
 from tests.unit.application.aluno.fakes import AlunoRepositorioFake
 
@@ -90,3 +92,33 @@ async def test_excecao_do_llm_nao_impede_criacao_do_perfil() -> None:
 
     assert perfil.descricao_llm is None
     assert await perfis.obter_mais_recente_por_aluno_id(aluno.id) is not None
+
+
+async def test_cria_perfil_com_pontuacao() -> None:
+    aluno = _aluno()
+    alunos = AlunoRepositorioFake()
+    await alunos.adicionar(aluno)
+    perfis = PerfilRepositorioFake()
+    llm = LLMFake()
+    pontuacao = PontuacaoIls(7, 3, 9, 5)
+
+    perfil = await CriarPerfilUseCase(alunos, perfis, llm).executar(
+        replace(_input(aluno.id), pontuacao=pontuacao)
+    )
+
+    assert perfil.pontuacao == pontuacao
+    salvo = await perfis.obter_mais_recente_por_aluno_id(aluno.id)
+    assert salvo is not None and salvo.pontuacao == pontuacao
+    assert llm.chamadas == 1
+
+
+async def test_cria_perfil_sem_pontuacao_como_antes() -> None:
+    aluno = _aluno()
+    alunos = AlunoRepositorioFake()
+    await alunos.adicionar(aluno)
+    perfis = PerfilRepositorioFake()
+
+    perfil = await CriarPerfilUseCase(alunos, perfis, LLMFake()).executar(_input(aluno.id))
+
+    assert perfil.pontuacao is None
+    assert perfil.tem_pontuacao is False

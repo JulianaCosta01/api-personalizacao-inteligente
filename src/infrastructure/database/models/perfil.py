@@ -2,15 +2,44 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from domain.personalizacao.intensidade import MAGNITUDE_MAXIMA, MAGNITUDE_MINIMA
 from infrastructure.database.base import Base
 
 if TYPE_CHECKING:
     from infrastructure.database.models.aluno import Aluno
     from infrastructure.database.models.processamento import Processamento
+
+_COLUNAS_PONTUACAO = tuple(
+    f"pontuacao_{d}" for d in ("estilo_processamento", "percepcao", "entrada", "compreensao")
+)
+
+
+def _magnitude_valida(coluna: str) -> CheckConstraint:
+    # Espelha a regra de domain.personalizacao.intensidade para gravações fora da API
+    return CheckConstraint(
+        f"{coluna} IS NULL OR ({coluna} BETWEEN {MAGNITUDE_MINIMA} AND {MAGNITUDE_MAXIMA}"
+        f" AND {coluna} % 2 = 1)",
+        name=f"{coluna}_valida",
+    )
+
+
+def _pontuacao_completa() -> CheckConstraint:
+    nulas = " AND ".join(f"{c} IS NULL" for c in _COLUNAS_PONTUACAO)
+    preenchidas = " AND ".join(f"{c} IS NOT NULL" for c in _COLUNAS_PONTUACAO)
+    return CheckConstraint(f"({nulas}) OR ({preenchidas})", name="pontuacao_completa")
 
 
 class PerfilAprendizagem(Base):
@@ -21,7 +50,11 @@ class PerfilAprendizagem(Base):
     """
 
     __tablename__ = "perfil"
-    __table_args__ = (Index("ix_perfil_aluno_id", "aluno_id"),)
+    __table_args__ = (
+        Index("ix_perfil_aluno_id", "aluno_id"),
+        *(_magnitude_valida(c) for c in _COLUNAS_PONTUACAO),
+        _pontuacao_completa(),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     aluno_id: Mapped[UUID] = mapped_column(
@@ -41,6 +74,11 @@ class PerfilAprendizagem(Base):
     data_atualizacao: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Magnitudes do ILS, nulas nos perfis sem questionário
+    pontuacao_estilo_processamento: Mapped[int | None] = mapped_column(SmallInteger)
+    pontuacao_percepcao: Mapped[int | None] = mapped_column(SmallInteger)
+    pontuacao_entrada: Mapped[int | None] = mapped_column(SmallInteger)
+    pontuacao_compreensao: Mapped[int | None] = mapped_column(SmallInteger)
 
     aluno: Mapped["Aluno"] = relationship(back_populates="perfis")
     processamentos: Mapped[list["Processamento"]] = relationship(back_populates="perfil")

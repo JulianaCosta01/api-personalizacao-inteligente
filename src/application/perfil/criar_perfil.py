@@ -8,6 +8,7 @@ from application.ports.llm import ILLMPort
 from application.ports.perfil_repository import IPerfilRepository
 from domain.perfil.dimensoes import Compreensao, Entrada, EstiloProcessamento, Percepcao
 from domain.perfil.perfil import Perfil
+from domain.perfil.pontuacao import PontuacaoIls
 from domain.shared.exceptions import RecursoNaoEncontradoError
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ class CriarPerfilInput:
     percepcao: Percepcao
     entrada: Entrada
     compreensao: Compreensao
+    pontuacao: PontuacaoIls | None = None
 
 
 class CriarPerfilUseCase:
@@ -51,6 +53,7 @@ class CriarPerfilUseCase:
             compreensao=dados.compreensao,
             descricao_llm=None,
             data_atualizacao=datetime.now(UTC),
+            pontuacao=dados.pontuacao,
         )
         await self._perfil_repositorio.adicionar(perfil)
 
