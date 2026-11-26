@@ -205,8 +205,7 @@ async def test_recuperar_processamentos_presos_devolve_para_pendente() -> None:
     assert recente_atualizado is not None
     assert recente_atualizado.status == StatusProcessamento.EM_PROCESSAMENTO
 
-    # Consome o processamento liberado para não deixar um PENDENTE commitado
-    # residual, o que poderia ser reivindicado por outro teste desta suíte.
+    # Consome o processamento liberado para não sobrar PENDENTE para outro teste
     assert await reivindicar_processamento() == preso.id
 
 
@@ -223,9 +222,7 @@ async def test_processamento_liberado_pela_recuperacao_pode_ser_reivindicado_nov
 
 
 async def test_falha_ao_remover_da_fila_reverte_upload_e_preserva_estado_anterior() -> None:
-    """Simula falha na remoção da fila após o sucesso do Use Case: o rollback do Postgres
-    desfaz o registro, mas não o PDF já enviado ao Storage: o Worker reverte esse upload à parte.
-    """
+    """Falha na remoção da fila depois do sucesso: o Worker reverte o upload à parte"""
     processamento, material = await _semear_processamento(
         status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
@@ -244,27 +241,25 @@ async def test_falha_ao_remover_da_fila_reverte_upload_e_preserva_estado_anterio
             processamento.id, fabrica_caso_de_uso=_fabrica_com_fakes(storage, llm)
         )
 
-    # O processamento não fica falsamente concluído: a transação real (Postgres)
-    # foi desfeita, permanecendo como estava antes.
+    # O processamento não fica concluído, a transação real foi desfeita
     atualizado = await _obter_processamento(processamento.id)
     assert atualizado is not None
     assert atualizado.status == StatusProcessamento.EM_PROCESSAMENTO
     assert atualizado.erro is None
 
-    # A mensagem da fila permanece disponível: nunca chegou a ser removida de fato.
+    # A mensagem da fila continua disponível
     assert await _mensagem_na_fila(processamento.id) is True
 
-    # MaterialPersonalizado não fica persistido indevidamente.
+    # MaterialPersonalizado não fica persistido
     assert await _material_personalizado_existe(processamento.id) is False
 
-    # O PDF gerado é removido do Storage (reverter_upload), nunca o PDF original do Material.
+    # Só o PDF gerado sai do Storage, nunca o original do material
     assert len(storage.removidos) == 1
     assert material.caminho_storage not in storage.removidos
 
 
 async def test_falha_no_cleanup_apos_falha_na_remocao_da_fila_nao_esconde_erro_original() -> None:
-    """Se o cleanup do Storage falhar, o erro original (falha ao remover da
-    fila) continua sendo o que se propaga: reverter_upload nunca mascara a causa raiz."""
+    """Se o cleanup falhar, o erro da remoção da fila continua sendo o propagado"""
     processamento, material = await _semear_processamento(
         status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
@@ -283,8 +278,7 @@ async def test_falha_no_cleanup_apos_falha_na_remocao_da_fila_nao_esconde_erro_o
             processamento.id, fabrica_caso_de_uso=_fabrica_com_fakes(storage, llm)
         )
 
-    # O rollback real do banco continua acontecendo independentemente do
-    # cleanup do Storage ter ou não sucesso.
+    # O rollback do banco acontece com ou sem sucesso no cleanup
     atualizado = await _obter_processamento(processamento.id)
     assert atualizado is not None
     assert atualizado.status == StatusProcessamento.EM_PROCESSAMENTO
@@ -301,12 +295,7 @@ async def _expirar_espera(processamento_id: UUID) -> None:
 
 @pytest_asyncio.fixture
 async def semeados_para_limpeza() -> AsyncGenerator[list[UUID]]:
-    """Garante, mesmo se o teste falhar no meio, que nenhum processamento semeado fique
-    `pendente` (reivindicável por outro teste desta suíte) nem com mensagem residual.
-
-    Os testes do Worker precisam de estado commitado (várias sessões), então o rollback do
-    `db_session` não serve; a limpeza é explícita e só atinge os ids registrados pelo teste.
-    """
+    """Remove os processamentos semeados mesmo se o teste falhar no meio"""
     ids: list[UUID] = []
     yield ids
     async with sessao_transacional() as session:
@@ -324,12 +313,7 @@ async def semeados_para_limpeza() -> AsyncGenerator[list[UUID]]:
 
 
 async def _reivindicavel_sem_efeito(db_session: AsyncSession) -> UUID | None:
-    """Quem o claim escolheria agora, SEM reivindicar de verdade.
-
-    O `db_session` faz rollback no fim do teste: o UPDATE do claim não é commitado, então nada é
-    consumido nem alterado. Não pressupõe banco vazio: o chamador só afirma que o processamento
-    que ele testa não é o escolhido.
-    """
+    """Quem o claim escolheria agora, sem reivindicar de verdade"""
     return await FilaPostgres(db_session).reivindicar_proximo()
 
 
@@ -366,7 +350,7 @@ async def test_falha_transitoria_devolve_o_job_a_pendente_com_espera_e_mantem_a_
     assert gravado.fim is None and gravado.erro is None
     assert await _mensagem_na_fila(processamento.id) is True
     assert await _material_personalizado_existe(processamento.id) is False
-    # Em espera: não pode ser reivindicado de novo antes do horário (verificação sem efeito).
+    # Em espera não é reivindicado antes do horário
     assert await _reivindicavel_sem_efeito(db_session) != processamento.id
 
 
@@ -393,7 +377,7 @@ async def test_falha_transitoria_persistente_termina_em_erro_exatamente_no_limit
     assert final.tentativas == 3  # o limite nunca é ultrapassado
     assert final.erro == "Falha ao processar a personalização do material."
     assert await _material_personalizado_existe(processamento.id) is False
-    # Encerrado em erro: não volta à fila, mesmo com a mensagem ainda registrada (como antes).
+    # Encerrado em erro não volta à fila, mesmo com a mensagem registrada
     await _expirar_espera(processamento.id)
     assert await _reivindicavel_sem_efeito(db_session) != processamento.id
 
@@ -428,7 +412,7 @@ async def test_falha_transitoria_seguida_de_sucesso_conclui_sem_duplicar_o_mater
     assert final.tentativas == 2
     assert await _material_personalizado_existe(processamento.id) is True
     assert await _mensagem_na_fila(processamento.id) is False  # concluído remove a mensagem
-    # Concluído não é reivindicado de novo (verificação sem efeito).
+    # Concluído não é reivindicado de novo
     assert await _reivindicavel_sem_efeito(db_session) != processamento.id
 
 

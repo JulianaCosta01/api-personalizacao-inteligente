@@ -361,11 +361,11 @@ async def test_falha_permanente_registra_traceback_e_mensagem_publica_e_generica
             processamentos, materiais, perfis, material_personalizados, storage, llm
         ).executar(processamento.id)
 
-    # Log interno: traceback completo da exceção original.
+    # Log interno com o traceback completo
     registro = next(r for r in caplog.records if r.exc_info is not None)
     assert registro.exc_info is not None and registro.exc_info[0] is not None
     assert str(processamento.id) in registro.getMessage()
-    # O que fica gravado no Processamento (e vai para a API) é só a mensagem genérica.
+    # No processamento fica só a mensagem genérica
     assert resultado.erro == "Falha ao processar a personalização do material."
 
 
@@ -523,7 +523,7 @@ async def test_posse_perdida_no_sucesso_descarta_o_resultado_e_remove_o_pdf() ->
     with pytest.raises(PosseDoProcessamentoPerdidaError):
         await caso.executar(processamento.id)
 
-    # O PDF enviado ao Storage por esta execução foi revertido (nenhum órfão).
+    # O PDF enviado por esta execução foi revertido
     assert caso.chave_pdf_gerada is not None
     assert caso.chave_pdf_gerada not in storage.salvos
 
@@ -594,7 +594,7 @@ async def test_falha_transitoria_com_tentativas_restantes_devolve_o_job_a_penden
     assert resultado.disponivel_em is not None and resultado.disponivel_em > antes
     assert processamentos.devolvidos[0][0] == processamento.id
     assert processamentos.devolvidos[0][2] == 3  # o limite vai junto, para a guarda no SQL
-    # Nada foi gravado: nem material, nem PDF novo no Storage.
+    # Nada foi gravado, nem material nem PDF novo
     assert material_personalizados.adicionados == []
     assert list(storage.salvos) == ["materiais/a1b2c3.pdf"]
 
@@ -643,8 +643,7 @@ async def test_sem_politica_a_falha_transitoria_encerra_em_erro() -> None:
     ["none", "excecao_generica", "storage"],
 )
 async def test_falhas_permanentes_nao_sao_devolvidas_a_fila(ajuste: str) -> None:
-    # Resposta vazia/None, erro de código/PDF e falha de Storage encerram em erro, mesmo com
-    # tentativas sobrando: não são falhas transitórias do provedor de IA.
+    # Falhas que não são do provedor de IA encerram em erro mesmo com tentativas sobrando
     cenario = await _cenario_valido()
     processamentos, _m, _pf, _mp, storage, llm, processamento, _mat = cenario
     processamento.tentativas = 1
@@ -671,7 +670,7 @@ async def test_posse_perdida_ao_devolver_nao_sobrescreve_nem_levanta() -> None:
 
     resultado = await _caso_com_politica(cenario, PoliticaDeRepeticao(3)).executar(processamento.id)
 
-    # Nada foi gravado como devolução; o erro local também não foi persistido (sem posse).
+    # Nada foi devolvido nem gravado, porque a posse foi perdida
     assert processamentos.devolvidos == []
     assert resultado.status == StatusProcessamento.ERRO
     assert material_personalizados.adicionados == []

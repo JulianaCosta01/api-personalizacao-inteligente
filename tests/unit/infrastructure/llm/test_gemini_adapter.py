@@ -148,10 +148,7 @@ async def test_erro_do_sdk_nao_expoe_api_key_no_log(caplog: pytest.LogCaptureFix
 
 @pytest.fixture
 def pipeline_local_substituido(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Troca extração e montagem do PDF por funções instantâneas.
-
-    Aqui o foco é o que vai para o modelo; o pipeline real tem testes próprios.
-    """
+    """Troca extração e montagem do PDF por funções instantâneas"""
     monkeypatch.setattr(
         "infrastructure.llm.gemini_adapter.extrair_markdown",
         lambda _conteudo: "# Documento\n\nConteúdo original.",
@@ -236,8 +233,7 @@ async def test_reescrita_excecao_do_sdk_retorna_none_sem_propagar() -> None:
 
 
 async def test_reescrita_timeout_da_chamada_ao_modelo_e_falha_transitoria() -> None:
-    # Antes devolvia None (indistinguível de qualquer outra falha); agora o estouro do orçamento
-    # da chamada ao modelo é sinalizado, para o caso de uso poder repetir o job.
+    # O estouro do orçamento do modelo é sinalizado para o caso de uso repetir
     interactions = _InteractionsFake(
         resposta=SimpleNamespace(output_text="tarde demais"), atraso=0.5
     )
@@ -277,8 +273,7 @@ async def test_reescrita_nao_expoe_conteudo_do_material_no_log(
 async def test_falha_permanente_registra_tipo_e_pilha_sem_a_mensagem(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # A causa precisa ser localizável (tipo + arquivo/linha/função), mas a mensagem da exceção
-    # pode conter corpo de requisição/resposta ou texto do material e não vai para o log.
+    # A causa precisa ser localizável, mas a mensagem da exceção não vai para o log
     interactions = _InteractionsFake(excecao=ValueError("texto-do-material-na-mensagem"))
     adaptador = GeminiAdapter(_cliente_fake(interactions), "gemini-3.1-flash-lite", 5.0, 10.0)
 
@@ -299,8 +294,7 @@ def test_pilha_sem_mensagem_nunca_levanta() -> None:
     assert "indisponível" in _pilha_sem_mensagem(object())  # type: ignore[arg-type]
 
 
-# `_InteractionsFake` acima é bom para a lógica do adaptador, mas não exercita retry real,
-# que roda dentro do SDK. Os testes abaixo usam um genai.Client real, só trocando o transporte.
+# Estes testes usam um genai.Client real, trocando só o transporte
 
 
 def _cliente_com_retry(
@@ -311,8 +305,7 @@ def _cliente_com_retry(
     atraso_maximo: float = 0.05,
     jitter: float = 0.0,
 ) -> genai.Client:
-    # genai.Client constrói também o lado síncrono na inicialização, sem transporte
-    # explícito ele tentaria resolver proxy real e falhar; o handler abaixo nunca é chamado.
+    # Sem transporte explícito o cliente tentaria resolver o proxy real
     def _handler_sincrono_nao_usado(request: httpx.Request) -> httpx.Response:
         raise AssertionError("O lado síncrono do cliente não deveria ser chamado.")
 
@@ -332,8 +325,7 @@ def _cliente_com_retry(
 
 
 def test_timeout_total_padrao_e_igual_ao_timeout_por_tentativa() -> None:
-    # Sem timeout_total_segundos explícito (caminho síncrono do Perfil), o orçamento cai
-    # para uma tentativa única, nenhuma mudança de comportamento para quem não passar o parâmetro.
+    # Sem timeout total explícito, o orçamento é de uma tentativa só
     adaptador = GeminiAdapter(cast(genai.Client, SimpleNamespace()), "modelo", 5.0)
 
     assert adaptador._timeout_total_segundos == 5.0
@@ -407,8 +399,7 @@ async def test_retry_esgotado_nao_expoe_detalhes_da_excecao_no_log(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        # Mensagem de erro simulando algo que a API poderia devolver e que
-        # nunca deveria aparecer, verbatim, no log de operação.
+        # Mensagem simulada que nunca pode aparecer no log
         return httpx.Response(503, json={"error": {"message": "detalhe-interno-sensivel"}})
 
     adaptador = GeminiAdapter(
@@ -423,8 +414,7 @@ async def test_retry_esgotado_nao_expoe_detalhes_da_excecao_no_log(
 
 
 async def test_orcamento_total_pequeno_ainda_pode_interromper_o_retry() -> None:
-    # Um orçamento total pequeno ainda corta o retry pela metade via asyncio.wait_for: o
-    # retry não "engana" o timeout externo mesmo com total igual ao de uma tentativa só.
+    # Um orçamento total pequeno corta o retry mesmo igual a uma tentativa
     async def handler(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(0.1)
         return httpx.Response(200, json={"id": "abc", "output_text": "tarde demais"})
@@ -433,7 +423,7 @@ async def test_orcamento_total_pequeno_ainda_pode_interromper_o_retry() -> None:
         _cliente_com_retry(handler, tentativas=3, atraso_inicial=0.01, atraso_maximo=0.02),
         "gemini-3.1-flash-lite",
         0.05,  # timeout por tentativa
-        0.05,  # orçamento total IGUAL ao de uma tentativa única, de propósito
+        0.05,  # orçamento total igual ao de uma tentativa, de propósito
     )
 
     resultado = await adaptador.gerar_descricao_perfil(*_dimensoes())
@@ -445,7 +435,7 @@ async def test_orcamento_total_pequeno_ainda_pode_interromper_o_retry() -> None:
 
 
 class _ErroHttpFake(Exception):
-    # As exceções do SDK expõem o código HTTP em `status_code`; o adaptador usa duck typing.
+    # O adaptador lê o código HTTP em status_code por duck typing
     def __init__(self, status_code: int, mensagem: str = "detalhe-interno-sensivel") -> None:
         super().__init__(mensagem)
         self.status_code = status_code
@@ -480,7 +470,7 @@ async def test_reescrita_status_transitorio_levanta_falha_transitoria(
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 422])
 async def test_reescrita_status_permanente_retorna_none(status: int) -> None:
-    # Credencial inválida, modelo inexistente ou requisição malformada não melhoram repetindo.
+    # Credencial inválida, modelo inexistente e requisição malformada não se repetem
     adaptador = _adaptador_com_excecao(_ErroHttpFake(status))
 
     assert await adaptador.reescrever_conteudo(pdf_valido(), *_dimensoes()) is None
@@ -506,11 +496,11 @@ async def test_reescrita_falha_de_rede_e_transitoria(excecao: Exception) -> None
 
 
 class APIConnectionError(Exception):
-    """Réplica, pelo NOME, da falha de conexão do SDK google-genai (fora do httpx, sem status)."""
+    """Réplica pelo nome da falha de conexão do SDK google-genai"""
 
 
 class APITimeoutError(APIConnectionError):
-    """Réplica, pelo NOME, do timeout do cliente do SDK google-genai."""
+    """Réplica pelo nome do timeout do cliente do SDK google-genai"""
 
 
 class _SubclasseDeAPITimeoutError(APITimeoutError):
@@ -533,8 +523,7 @@ async def test_reescrita_falha_de_conexao_do_sdk_e_transitoria(excecao: Exceptio
 
 
 async def test_reescrita_timeout_do_cliente_no_sdk_real_levanta_falha_transitoria() -> None:
-    # Cliente real do SDK: o httpx estoura o tempo e o SDK levanta o APITimeoutError que antes
-    # terminava o job em erro sem nenhuma repetição.
+    # Cliente real do SDK: o httpx estoura o tempo e o SDK levanta APITimeoutError
     chamadas = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -549,14 +538,13 @@ async def test_reescrita_timeout_do_cliente_no_sdk_real_levanta_falha_transitori
         await adaptador.reescrever_conteudo(pdf_valido("Original."), *_dimensoes())
 
     assert info.value.categoria == CategoriaFalhaTransitoria.REDE
-    # Medido com o SDK 2.18.1: um timeout do cliente NÃO é repetido pelo SDK (1 chamada), ao
-    # contrário de 503/429. A repetição fica a cargo do job; este teste não fixa essa contagem.
+    # No SDK 2.18.1 um timeout do cliente não é repetido pelo SDK, só 503 e 429
     assert chamadas["n"] >= 1
 
 
 @pytest.mark.parametrize("excecao", [ValueError("x"), TimeoutError, KeyError("k")])
 async def test_reescrita_excecao_comum_nao_vira_falha_de_conexao(excecao: object) -> None:
-    # Só o nome da classe (na cadeia de herança) conta: uma exceção qualquer segue como antes.
+    # Só o nome da classe na cadeia de herança conta
     instancia = excecao if isinstance(excecao, Exception) else excecao()  # type: ignore[operator]
     adaptador = _adaptador_com_excecao(instancia)
     try:
@@ -580,8 +568,7 @@ async def test_reescrita_erro_desconhecido_continua_retornando_none() -> None:
 
 
 async def test_reescrita_503_persistente_no_sdk_real_levanta_falha_transitoria() -> None:
-    # Cliente real do SDK, só com o transporte trocado: depois de esgotar as repetições internas,
-    # o erro do SDK (com `status_code`) é classificado como transitório.
+    # Depois das repetições internas, o erro do SDK é classificado como transitório
     chamadas = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -647,7 +634,7 @@ async def test_reescrita_falha_transitoria_nao_expoe_detalhes_no_log_nem_na_exce
 async def test_reescrita_timeout_da_extracao_continua_retornando_none(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Extração/montagem do PDF não são falhas do provedor: o TimeoutError delas segue sendo None.
+    # Timeout na extração ou no PDF não é falha do provedor e segue sendo None
     import time
 
     def extracao_lenta(conteudo: bytes) -> str:
@@ -663,7 +650,7 @@ async def test_reescrita_timeout_da_extracao_continua_retornando_none(
 
 
 async def test_descricao_do_perfil_continua_devolvendo_none_em_falha_transitoria() -> None:
-    # Contrato do fluxo síncrono do Perfil preservado: nunca propaga a exceção nova.
+    # O fluxo síncrono do Perfil nunca propaga a exceção nova
     adaptador = _adaptador_com_excecao(_ErroHttpFake(503))
 
     assert await adaptador.gerar_descricao_perfil(*_dimensoes()) is None

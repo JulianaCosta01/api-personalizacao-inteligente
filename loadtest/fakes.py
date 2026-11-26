@@ -1,8 +1,4 @@
-"""Fakes de LLM e Object Storage usados só pelo Worker de carga, nunca em produção.
-
-O teste de carga mede o próprio sistema (API, fila, Worker), não a latência ou o custo
-de provedores externos.
-"""
+"""Fakes de LLM e Storage usados só pelo Worker de carga, nunca em produção"""
 
 import asyncio
 
@@ -18,10 +14,7 @@ _DESCRICAO_PERFIL_FAKE = "Descrição de perfil gerada pelo fake de carga (loadt
 
 
 class LLMFakeComLatencia(ILLMPort):
-    """Simula o tempo de resposta do Gemini sem chamar a rede.
-
-    `latencia_segundos` é um valor ajustável, não medido do Gemini real (ver loadtest/README.md).
-    """
+    """Simula o tempo de resposta do Gemini sem chamar a rede"""
 
     def __init__(self, latencia_segundos: float) -> None:
         self.latencia_segundos = latencia_segundos
@@ -53,12 +46,7 @@ class LLMFakeComLatencia(ILLMPort):
 
 
 class ObjectStorageFake(IObjectStoragePort):
-    """Guarda os objetos em memória do próprio processo do Worker de carga.
-
-    Uma instância por execução do caso de uso (ver worker_carga.py), não precisa persistir
-    entre Processamentos nem entre execuções; o teste de carga não avalia o Storage em si, só
-    precisa que o Worker consiga completar o fluxo sem depender de rede externa.
-    """
+    """Guarda os objetos em memória do processo do Worker de carga"""
 
     def __init__(self) -> None:
         self._objetos: dict[str, bytes] = {}
