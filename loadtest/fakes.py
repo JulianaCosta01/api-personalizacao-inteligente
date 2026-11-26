@@ -26,6 +26,10 @@ class LLMFakeComLatencia(ILLMPort):
     def __init__(self, latencia_segundos: float) -> None:
         self.latencia_segundos = latencia_segundos
 
+    @property
+    def modelo(self) -> str:
+        return "fake-carga"
+
     async def gerar_descricao_perfil(
         self,
         estilo_processamento: EstiloProcessamento,

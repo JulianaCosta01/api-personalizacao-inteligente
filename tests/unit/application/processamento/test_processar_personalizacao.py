@@ -708,3 +708,48 @@ async def test_falha_transitoria_registra_so_categoria_e_codigo_no_log(
     assert "tentativa 1 de 3" in caplog.text
     assert str(processamento.id) in caplog.text
     assert "Traceback" not in caplog.text
+
+
+async def test_processamento_concluido_registra_o_modelo_usado() -> None:
+    (
+        processamentos,
+        materiais,
+        perfis,
+        material_personalizados,
+        storage,
+        _llm,
+        processamento,
+        _material_didatico,
+    ) = await _cenario_valido()
+    llm = LLMFake(modelo="gemini-teste")
+
+    resultado = await _caso_de_uso(
+        processamentos, materiais, perfis, material_personalizados, storage, llm
+    ).executar(processamento.id)
+
+    assert resultado.status == StatusProcessamento.CONCLUIDO
+    assert resultado.modelo_ia == "gemini-teste"
+    gravado = await processamentos.obter_por_id(processamento.id)
+    assert gravado is not None
+    assert gravado.modelo_ia == "gemini-teste"
+
+
+async def test_processamento_com_erro_tambem_registra_o_modelo_usado() -> None:
+    (
+        processamentos,
+        materiais,
+        perfis,
+        material_personalizados,
+        storage,
+        _llm,
+        processamento,
+        _material_didatico,
+    ) = await _cenario_valido()
+    llm = LLMFake(modelo="gemini-teste", retornar_none_na_reescrita=True)
+
+    resultado = await _caso_de_uso(
+        processamentos, materiais, perfis, material_personalizados, storage, llm
+    ).executar(processamento.id)
+
+    assert resultado.status == StatusProcessamento.ERRO
+    assert resultado.modelo_ia == "gemini-teste"

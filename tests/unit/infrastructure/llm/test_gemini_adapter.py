@@ -667,3 +667,9 @@ async def test_descricao_do_perfil_continua_devolvendo_none_em_falha_transitoria
     adaptador = _adaptador_com_excecao(_ErroHttpFake(503))
 
     assert await adaptador.gerar_descricao_perfil(*_dimensoes()) is None
+
+
+def test_modelo_expoe_o_identificador_configurado() -> None:
+    adaptador = GeminiAdapter(_cliente_fake(_InteractionsFake()), "gemini-3.1-flash-lite", 5.0)
+
+    assert adaptador.modelo == "gemini-3.1-flash-lite"

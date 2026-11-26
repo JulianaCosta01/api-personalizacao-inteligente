@@ -53,7 +53,9 @@ class LLMFake(ILLMPort):
         levantar_reescrita: bool = False,
         retornar_none_na_reescrita: bool = False,
         falha_transitoria_na_reescrita: FalhaTransitoriaDoProvedorError | None = None,
+        modelo: str = "modelo-fake",
     ) -> None:
+        self._modelo = modelo
         self.descricao = descricao
         self.levantar = levantar
         self.chamadas = 0
@@ -64,6 +66,10 @@ class LLMFake(ILLMPort):
         self.retornar_none_na_reescrita = retornar_none_na_reescrita
         self.falha_transitoria_na_reescrita = falha_transitoria_na_reescrita
         self.chamadas_reescrita = 0
+
+    @property
+    def modelo(self) -> str:
+        return self._modelo
 
     async def gerar_descricao_perfil(
         self,

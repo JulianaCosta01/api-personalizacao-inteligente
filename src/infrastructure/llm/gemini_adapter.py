@@ -194,6 +194,10 @@ class GeminiAdapter(ILLMPort):
         self._timeout_extracao_segundos = timeout_extracao_segundos or timeout_segundos
         self._timeout_pdf_segundos = timeout_pdf_segundos or timeout_segundos
 
+    @property
+    def modelo(self) -> str:
+        return self._modelo
+
     async def gerar_descricao_perfil(
         self,
         estilo_processamento: EstiloProcessamento,

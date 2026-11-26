@@ -430,3 +430,21 @@ async def test_falha_transitoria_seguida_de_sucesso_conclui_sem_duplicar_o_mater
     assert await _mensagem_na_fila(processamento.id) is False  # concluído remove a mensagem
     # Concluído não é reivindicado de novo (verificação sem efeito).
     assert await _reivindicavel_sem_efeito(db_session) != processamento.id
+
+
+async def test_processar_reivindicado_persiste_o_modelo_usado() -> None:
+    processamento, material = await _semear_processamento(
+        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+    )
+    storage = ObjectStorageFake()
+    storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
+    llm = LLMFake(modelo="gemini-teste")
+
+    status_final = await processar_reivindicado(
+        processamento.id, fabrica_caso_de_uso=_fabrica_com_fakes(storage, llm)
+    )
+
+    assert status_final == StatusProcessamento.CONCLUIDO
+    atualizado = await _obter_processamento(processamento.id)
+    assert atualizado is not None
+    assert atualizado.modelo_ia == "gemini-teste"

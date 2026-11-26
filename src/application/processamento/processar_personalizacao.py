@@ -75,6 +75,9 @@ class ProcessarPersonalizacaoUseCase:
                 details={"perfil_id": str(processamento.perfil_id)},
             )
 
+        # Gravado antes da chamada para valer também nas execuções com erro
+        processamento.modelo_ia = self._llm.modelo
+
         try:
             conteudo_original = await self._storage.obter(material.caminho_storage)
             resultado = await self._llm.reescrever_conteudo(

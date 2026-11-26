@@ -34,6 +34,10 @@ class FalhaTransitoriaDoProvedorError(Exception):
 
 
 class ILLMPort(Protocol):
+    # Modelo usado nas chamadas, gravado em cada processamento
+    @property
+    def modelo(self) -> str: ...
+
     async def gerar_descricao_perfil(
         self,
         estilo_processamento: EstiloProcessamento,
