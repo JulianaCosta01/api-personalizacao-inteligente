@@ -1,11 +1,10 @@
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-import pytest_asyncio
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from application.ports.llm import CategoriaFalhaTransitoria, FalhaTransitoriaDoProvedorError
@@ -35,6 +34,7 @@ from infrastructure.database.processamento.processamento_repository import (
 from infrastructure.database.session import sessao_transacional
 from infrastructure.queue.fila_postgres import FilaPostgres
 from infrastructure.queue.models import MensagemFila
+from tests.integration.worker.conftest import RegistrosDoTeste
 from tests.unit.application.material.fakes import ObjectStorageFake
 from tests.unit.application.perfil.fakes import LLMFake
 from worker.claim import reivindicar_processamento
@@ -42,6 +42,7 @@ from worker.worker import processar_reivindicado, recuperar_processamentos_preso
 
 
 async def _semear_processamento(
+    registros: RegistrosDoTeste,
     status: StatusProcessamento = StatusProcessamento.PENDENTE,
     inicio: datetime | None = None,
 ) -> tuple[Processamento, MaterialDidatico]:
@@ -94,6 +95,7 @@ async def _semear_processamento(
         await ProcessamentoRepositorySQLAlchemy(session).adicionar(processamento)
         await FilaPostgres(session).publicar(processamento.id)
 
+    registros.registrar(aluno.id, material.id, perfil.id, processamento.id)
     return processamento, material
 
 
@@ -133,8 +135,10 @@ async def _material_personalizado_existe(processamento_id: UUID) -> bool:
         return (await session.execute(consulta)).scalars().first() is not None
 
 
-async def test_reivindicar_processamento_marca_em_processamento_e_registra_inicio() -> None:
-    processamento, _material = await _semear_processamento()
+async def test_reivindicar_processamento_marca_em_processamento_e_registra_inicio(
+    registros: RegistrosDoTeste, fila_sem_residuos: None
+) -> None:
+    processamento, _material = await _semear_processamento(registros)
 
     reivindicado = await reivindicar_processamento()
 
@@ -145,9 +149,11 @@ async def test_reivindicar_processamento_marca_em_processamento_e_registra_inici
     assert atualizado.inicio is not None
 
 
-async def test_processar_reivindicado_com_sucesso_marca_concluido_e_remove_da_fila() -> None:
+async def test_processar_reivindicado_com_sucesso_marca_concluido_e_remove_da_fila(
+    registros: RegistrosDoTeste,
+) -> None:
     processamento, material = await _semear_processamento(
-        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+        registros, status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
@@ -165,9 +171,11 @@ async def test_processar_reivindicado_com_sucesso_marca_concluido_e_remove_da_fi
     assert await _mensagem_na_fila(processamento.id) is False
 
 
-async def test_processar_reivindicado_com_falha_marca_erro_e_mantem_mensagem_na_fila() -> None:
+async def test_processar_reivindicado_com_falha_marca_erro_e_mantem_mensagem_na_fila(
+    registros: RegistrosDoTeste,
+) -> None:
     processamento, material = await _semear_processamento(
-        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+        registros, status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
@@ -185,13 +193,16 @@ async def test_processar_reivindicado_com_falha_marca_erro_e_mantem_mensagem_na_
     assert await _mensagem_na_fila(processamento.id) is True
 
 
-async def test_recuperar_processamentos_presos_devolve_para_pendente() -> None:
+async def test_recuperar_processamentos_presos_devolve_para_pendente(
+    registros: RegistrosDoTeste, fila_sem_residuos: None
+) -> None:
     preso, _material = await _semear_processamento(
+        registros,
         status=StatusProcessamento.EM_PROCESSAMENTO,
         inicio=datetime.now(UTC) - timedelta(hours=1),
     )
     recente, _material2 = await _semear_processamento(
-        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+        registros, status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
 
     liberados = await recuperar_processamentos_presos()
@@ -205,12 +216,15 @@ async def test_recuperar_processamentos_presos_devolve_para_pendente() -> None:
     assert recente_atualizado is not None
     assert recente_atualizado.status == StatusProcessamento.EM_PROCESSAMENTO
 
-    # Consome o processamento liberado para não sobrar PENDENTE para outro teste
+    # O liberado volta a ser o próximo da fila
     assert await reivindicar_processamento() == preso.id
 
 
-async def test_processamento_liberado_pela_recuperacao_pode_ser_reivindicado_novamente() -> None:
+async def test_processamento_liberado_pela_recuperacao_pode_ser_reivindicado_novamente(
+    registros: RegistrosDoTeste, fila_sem_residuos: None
+) -> None:
     preso, _material = await _semear_processamento(
+        registros,
         status=StatusProcessamento.EM_PROCESSAMENTO,
         inicio=datetime.now(UTC) - timedelta(hours=1),
     )
@@ -221,10 +235,12 @@ async def test_processamento_liberado_pela_recuperacao_pode_ser_reivindicado_nov
     assert reivindicado == preso.id
 
 
-async def test_falha_ao_remover_da_fila_reverte_upload_e_preserva_estado_anterior() -> None:
+async def test_falha_ao_remover_da_fila_reverte_upload_e_preserva_estado_anterior(
+    registros: RegistrosDoTeste,
+) -> None:
     """Falha na remoção da fila depois do sucesso: o Worker reverte o upload à parte"""
     processamento, material = await _semear_processamento(
-        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+        registros, status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
@@ -258,10 +274,12 @@ async def test_falha_ao_remover_da_fila_reverte_upload_e_preserva_estado_anterio
     assert material.caminho_storage not in storage.removidos
 
 
-async def test_falha_no_cleanup_apos_falha_na_remocao_da_fila_nao_esconde_erro_original() -> None:
+async def test_falha_no_cleanup_apos_falha_na_remocao_da_fila_nao_esconde_erro_original(
+    registros: RegistrosDoTeste,
+) -> None:
     """Se o cleanup falhar, o erro da remoção da fila continua sendo o propagado"""
     processamento, material = await _semear_processamento(
-        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+        registros, status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
     storage = ObjectStorageFake(falhar_remocao=True)
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
@@ -293,28 +311,11 @@ async def _expirar_espera(processamento_id: UUID) -> None:
         )
 
 
-@pytest_asyncio.fixture
-async def semeados_para_limpeza() -> AsyncGenerator[list[UUID]]:
-    """Remove os processamentos semeados mesmo se o teste falhar no meio"""
-    ids: list[UUID] = []
-    yield ids
-    async with sessao_transacional() as session:
-        await session.execute(
-            update(ProcessamentoModel)
-            .where(ProcessamentoModel.id.in_(ids))
-            .where(ProcessamentoModel.status == StatusProcessamento.PENDENTE.value)
-            .values(
-                status=StatusProcessamento.ERRO.value,
-                erro="Encerrado pela limpeza do teste.",
-                disponivel_em=None,
-            )
-        )
-        await session.execute(delete(MensagemFila).where(MensagemFila.processamento_id.in_(ids)))
-
-
 async def _reivindicavel_sem_efeito(db_session: AsyncSession) -> UUID | None:
     """Quem o claim escolheria agora, sem reivindicar de verdade"""
-    return await FilaPostgres(db_session).reivindicar_proximo()
+    escolhido = await FilaPostgres(db_session).reivindicar_proximo()
+    await db_session.rollback()
+    return escolhido
 
 
 def _llm_com_falha_transitoria() -> LLMFake:
@@ -326,10 +327,9 @@ def _llm_com_falha_transitoria() -> LLMFake:
 
 
 async def test_falha_transitoria_devolve_o_job_a_pendente_com_espera_e_mantem_a_mensagem(
-    db_session: AsyncSession, semeados_para_limpeza: list[UUID]
+    db_session: AsyncSession, registros: RegistrosDoTeste, fila_sem_residuos: None
 ) -> None:
-    processamento, material = await _semear_processamento()
-    semeados_para_limpeza.append(processamento.id)
+    processamento, material = await _semear_processamento(registros)
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
     assert await reivindicar_processamento() == processamento.id
@@ -355,10 +355,9 @@ async def test_falha_transitoria_devolve_o_job_a_pendente_com_espera_e_mantem_a_
 
 
 async def test_falha_transitoria_persistente_termina_em_erro_exatamente_no_limite(
-    db_session: AsyncSession, semeados_para_limpeza: list[UUID]
+    db_session: AsyncSession, registros: RegistrosDoTeste, fila_sem_residuos: None
 ) -> None:
-    processamento, material = await _semear_processamento()
-    semeados_para_limpeza.append(processamento.id)
+    processamento, material = await _semear_processamento(registros)
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
     fabrica = _fabrica_com_fakes(storage, _llm_com_falha_transitoria(), PoliticaDeRepeticao(3))
@@ -383,10 +382,9 @@ async def test_falha_transitoria_persistente_termina_em_erro_exatamente_no_limit
 
 
 async def test_falha_transitoria_seguida_de_sucesso_conclui_sem_duplicar_o_material(
-    db_session: AsyncSession, semeados_para_limpeza: list[UUID]
+    db_session: AsyncSession, registros: RegistrosDoTeste, fila_sem_residuos: None
 ) -> None:
-    processamento, material = await _semear_processamento()
-    semeados_para_limpeza.append(processamento.id)
+    processamento, material = await _semear_processamento(registros)
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
     politica = PoliticaDeRepeticao(3)
@@ -416,9 +414,9 @@ async def test_falha_transitoria_seguida_de_sucesso_conclui_sem_duplicar_o_mater
     assert await _reivindicavel_sem_efeito(db_session) != processamento.id
 
 
-async def test_processar_reivindicado_persiste_o_modelo_usado() -> None:
+async def test_processar_reivindicado_persiste_o_modelo_usado(registros: RegistrosDoTeste) -> None:
     processamento, material = await _semear_processamento(
-        status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
+        registros, status=StatusProcessamento.EM_PROCESSAMENTO, inicio=datetime.now(UTC)
     )
     storage = ObjectStorageFake()
     storage.salvos[material.caminho_storage] = b"%PDF-conteudo original"
