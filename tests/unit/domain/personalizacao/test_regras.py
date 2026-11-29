@@ -610,3 +610,72 @@ def test_hash_do_criterio_nao_depende_do_tipo_do_conjunto() -> None:
     demanda = DemandaVisual((de_set,))
     assert hash(demanda) == hash(DemandaVisual((de_frozenset,)))
     assert hash_catalogo(CATALOGO) == _HASH_POR_VERSAO[VERSAO_REGRAS]
+
+
+# Conjunto vazio no critério visual
+
+
+@pytest.mark.parametrize(
+    ("formatos", "conteudos", "mensagem"),
+    [
+        (frozenset(), None, "formatos do critério não podem ser vazios"),
+        (None, frozenset(), "conteúdos do critério não podem ser vazios"),
+        (set(), None, "formatos do critério não podem ser vazios"),
+        (None, [], "conteúdos do critério não podem ser vazios"),
+    ],
+)
+def test_criterio_com_conjunto_vazio_e_recusado(
+    formatos: object, conteudos: object, mensagem: str
+) -> None:
+    with pytest.raises(ValueError, match=mensagem):
+        CriterioVisual(formatos, conteudos)  # type: ignore[arg-type]
+
+
+def test_criterio_com_none_ou_conjunto_nao_vazio_continua_valido() -> None:
+    qualquer = CriterioVisual(None, None)
+    assert qualquer.atende(Formato.MAPA_MENTAL, Conteudo.NEUTRO)
+    restrito = CriterioVisual(frozenset({Formato.MAPA_MENTAL}), frozenset({Conteudo.NEUTRO}))
+    assert restrito.atende(Formato.MAPA_MENTAL, Conteudo.NEUTRO)
+    assert not restrito.atende(Formato.LINHA_DO_TEMPO, Conteudo.NEUTRO)
+    assert not restrito.atende(Formato.MAPA_MENTAL, Conteudo.CONCRETO)
+
+
+def _com_criterio(regra: Regra, criterio: CriterioVisual) -> Regra:
+    return replace(regra, demanda_visual=DemandaVisual((criterio,)))
+
+
+@pytest.mark.parametrize(
+    "restrito",
+    [
+        CriterioVisual(frozenset({Formato.MAPA_MENTAL}), None),
+        CriterioVisual(None, frozenset({Conteudo.NEUTRO})),
+    ],
+)
+def test_troca_entre_none_e_conjunto_muda_os_hashes_e_quebra_a_revisao(
+    restrito: CriterioVisual,
+) -> None:
+    regra = _regra(Compreensao.GLOBAL, Intensidade.FORTE)
+    livre = _com_criterio(regra, CriterioVisual(None, None))
+    trocada = _com_criterio(regra, restrito)
+    assert hash_conteudo(livre) != hash_conteudo(trocada)
+    catalogo = replace(
+        CATALOGO, regras=tuple(livre if r.id == regra.id else r for r in CATALOGO.regras)
+    )
+    outro = replace(
+        CATALOGO, regras=tuple(trocada if r.id == regra.id else r for r in CATALOGO.regras)
+    )
+    assert hash_catalogo(catalogo) != hash_catalogo(outro)
+    revisada = replace(livre, status=StatusRegra.REVISADA, revisao=_revisao(livre))
+    with pytest.raises(ValueError, match="mudou depois da revisão"):
+        replace(revisada, demanda_visual=trocada.demanda_visual)
+
+
+def test_catalogo_real_nao_tem_conjunto_vazio_e_o_hash_nao_muda() -> None:
+    for regra in CATALOGO.regras:
+        if regra.demanda_visual is None:
+            continue
+        for criterio in (*regra.demanda_visual.integral, *regra.demanda_visual.parcial):
+            assert criterio.formatos is None or criterio.formatos
+            assert criterio.conteudos is None or criterio.conteudos
+    assert hash_catalogo(CATALOGO) == _HASH_POR_VERSAO[VERSAO_REGRAS]
+    assert hash_catalogo(CATALOGO).startswith("cc89d8a9aace")

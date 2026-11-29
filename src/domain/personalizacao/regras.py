@@ -134,7 +134,7 @@ def combinacao_valida(formato: Formato, conteudo: Conteudo) -> bool:
 
 @dataclass(frozen=True)
 class CriterioVisual:
-    # None aceita qualquer valor do atributo
+    # None aceita qualquer valor do atributo; conjunto vazio não é aceito
     formatos: frozenset[Formato] | None = None
     conteudos: frozenset[Conteudo] | None = None
 
@@ -143,10 +143,15 @@ class CriterioVisual:
             object.__setattr__(self, "formatos", frozenset(self.formatos))
             if not all(isinstance(f, Formato) for f in self.formatos):
                 raise ValueError("Os formatos do critério precisam ser Formato.")
+            # Vazio seria serializado igual a None, com sentido oposto, e o hash não veria a troca
+            if not self.formatos:
+                raise ValueError("Os formatos do critério não podem ser vazios; use None.")
         if self.conteudos is not None:
             object.__setattr__(self, "conteudos", frozenset(self.conteudos))
             if not all(isinstance(c, Conteudo) for c in self.conteudos):
                 raise ValueError("Os conteúdos do critério precisam ser Conteudo.")
+            if not self.conteudos:
+                raise ValueError("Os conteúdos do critério não podem ser vazios; use None.")
 
     def atende(self, formato: Formato, conteudo: Conteudo) -> bool:
         if self.formatos is not None and formato not in self.formatos:
