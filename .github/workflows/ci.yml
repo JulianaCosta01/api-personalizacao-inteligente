@@ -4,14 +4,35 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: ["**"]
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    # Banco descartável do job, nos mesmos porta e nome que tests/conftest.py usa por padrão
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mpi_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mpi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/mpi_test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Dependências nativas necessárias ao WeasyPrint
+      - name: Bibliotecas nativas do WeasyPrint
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0
 
       - name: Instalar uv
         uses: astral-sh/setup-uv@v3

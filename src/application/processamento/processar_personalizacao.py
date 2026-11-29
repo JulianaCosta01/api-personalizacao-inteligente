@@ -18,11 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class PosseDoProcessamentoPerdidaError(Exception):
-    """O Worker terminou o trabalho, mas já não é o dono do Processamento.
-
-    A transação do chamador deve ser desfeita: o resultado não pode sobrescrever o que outra
-    execução (ou a recuperação de presos) decidiu enquanto este job rodava.
-    """
+    """O Worker terminou, mas outra execução assumiu o processamento enquanto ele rodava"""
 
 
 class ProcessarPersonalizacaoUseCase:
@@ -42,10 +38,9 @@ class ProcessarPersonalizacaoUseCase:
         self._material_personalizados = material_personalizado_repositorio
         self._storage = storage
         self._llm = llm
-        # None = sem repetição: toda falha encerra em erro (comportamento anterior).
+        # None desliga a repetição e toda falha encerra em erro
         self._politica_de_repeticao = politica_de_repeticao
-        # Exposta para o Worker: se uma etapa posterior ao sucesso falhar (ex.:
-        # remoção da mensagem da fila), essa é a chave a reverter do Storage.
+        # O Worker usa esta chave para reverter o upload se a remoção da fila falhar
         self.chave_pdf_gerada: str | None = None
 
     async def executar(self, processamento_id: UUID) -> Processamento:
@@ -65,8 +60,7 @@ class ProcessarPersonalizacaoUseCase:
                 details={"material_didatico_id": str(processamento.material_didatico_id)},
             )
 
-        # perfil_id é o snapshot gravado na criação do Processamento, não o
-        # perfil mais recente do aluno, que pode ter mudado desde então.
+        # Snapshot do perfil gravado na criação, não o perfil atual do aluno
         perfil = await self._perfis.obter_por_id(processamento.perfil_id)
         if perfil is None:
             raise RecursoNaoEncontradoError(
@@ -74,6 +68,9 @@ class ProcessarPersonalizacaoUseCase:
                 message="Perfil de aprendizagem não encontrado.",
                 details={"perfil_id": str(processamento.perfil_id)},
             )
+
+        # Gravado antes da chamada para valer também nas execuções com erro
+        processamento.modelo_ia = self._llm.modelo
 
         try:
             conteudo_original = await self._storage.obter(material.caminho_storage)
@@ -102,13 +99,11 @@ class ProcessarPersonalizacaoUseCase:
             try:
                 await self._material_personalizados.adicionar(material_personalizado)
             except Exception:
-                # O PDF já está no Storage nesse ponto e um rollback do banco não
-                # o remove: sem isso ficaria um arquivo órfão sem registro algum.
+                # O rollback não apaga o PDF já enviado, e sem isso ele ficaria órfão
                 await self.reverter_upload(chave)
                 raise
         except FalhaTransitoriaDoProvedorError as falha:
-            # Só a chamada ao modelo gera isto (ver GeminiAdapter), antes de qualquer upload: não
-            # há PDF a reverter. Erros de extração, PDF, credencial ou Storage NÃO passam por aqui.
+            # Só a chamada ao modelo levanta isto, antes de qualquer upload
             if await self._devolver_para_nova_tentativa(processamento, falha):
                 return processamento
             return await self._encerrar_com_erro(processamento)
@@ -132,7 +127,7 @@ class ProcessarPersonalizacaoUseCase:
     async def _devolver_para_nova_tentativa(
         self, processamento: Processamento, falha: FalhaTransitoriaDoProvedorError
     ) -> bool:
-        """Devolve o job à fila se ainda houver tentativas e a posse for deste Worker."""
+        """Devolve o job à fila se ainda houver tentativas e a posse for deste Worker"""
         politica = self._politica_de_repeticao
         tentativas = processamento.tentativas
         if politica is None or not politica.permite_nova_tentativa(tentativas):
@@ -151,7 +146,7 @@ class ProcessarPersonalizacaoUseCase:
             processamento, disponivel_em, politica.tentativas_maximas
         )
         if not devolvido:
-            # Posse perdida ou tentativas esgotadas entre a leitura e a gravação.
+            # Posse perdida ou tentativas esgotadas entre a leitura e a gravação
             logger.warning(
                 "Processamento %s não foi devolvido à fila (posse perdida ou tentativas "
                 "esgotadas); a falha transitória (%s) será tratada como erro.",
@@ -176,7 +171,7 @@ class ProcessarPersonalizacaoUseCase:
     async def _encerrar_com_erro(self, processamento: Processamento) -> Processamento:
         processamento.marcar_como_erro("Falha ao processar a personalização do material.")
         if not await self._processamentos.atualizar_se_dono(processamento):
-            # Outra execução já decidiu o destino: este erro não deve sobrescrevê-lo.
+            # Outra execução já decidiu o destino e este erro não pode sobrescrever
             logger.warning(
                 "Posse do processamento %s perdida; o erro desta execução não foi gravado.",
                 processamento.id,
@@ -184,12 +179,7 @@ class ProcessarPersonalizacaoUseCase:
         return processamento
 
     async def reverter_upload(self, chave: str) -> None:
-        """Compensa um PDF já enviado ao Storage quando uma etapa posterior falha.
-
-        Também é usada pelo Worker: se a remoção da mensagem da fila falhar
-        após o sucesso desta execução, o rollback do banco desfaz o
-        MaterialPersonalizado mas não o objeto já gravado no Storage.
-        """
+        """Remove do Storage um PDF já enviado quando uma etapa posterior falha"""
         try:
             await self._storage.remover(chave)
         except Exception:

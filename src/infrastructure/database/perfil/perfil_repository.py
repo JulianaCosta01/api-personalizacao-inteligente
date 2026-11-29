@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from application.ports.perfil_repository import IPerfilRepository
 from domain.perfil.dimensoes import Compreensao, Entrada, EstiloProcessamento, Percepcao
 from domain.perfil.perfil import Perfil
+from domain.perfil.pontuacao import PontuacaoIls
 from infrastructure.database.models.perfil import PerfilAprendizagem as PerfilModel
 
 
@@ -67,10 +68,24 @@ def _para_dominio(modelo: PerfilModel) -> Perfil:
         compreensao=Compreensao(modelo.compreensao),
         descricao_llm=modelo.descricao_llm,
         data_atualizacao=modelo.data_atualizacao,
+        pontuacao=_pontuacao_para_dominio(modelo),
     )
 
 
+def _pontuacao_para_dominio(modelo: PerfilModel) -> PontuacaoIls | None:
+    e = modelo.pontuacao_estilo_processamento
+    p = modelo.pontuacao_percepcao
+    en = modelo.pontuacao_entrada
+    c = modelo.pontuacao_compreensao
+    if e is None and p is None and en is None and c is None:
+        return None
+    if e is None or p is None or en is None or c is None:
+        raise ValueError(f"Perfil {modelo.id} com pontuação parcial no banco.")
+    return PontuacaoIls(estilo_processamento=e, percepcao=p, entrada=en, compreensao=c)
+
+
 def _para_modelo(perfil: Perfil) -> PerfilModel:
+    pontuacao = perfil.pontuacao
     return PerfilModel(
         id=perfil.id,
         aluno_id=perfil.aluno_id,
@@ -80,4 +95,8 @@ def _para_modelo(perfil: Perfil) -> PerfilModel:
         compreensao=perfil.compreensao.value,
         descricao_llm=perfil.descricao_llm,
         data_atualizacao=perfil.data_atualizacao,
+        pontuacao_estilo_processamento=pontuacao.estilo_processamento if pontuacao else None,
+        pontuacao_percepcao=pontuacao.percepcao if pontuacao else None,
+        pontuacao_entrada=pontuacao.entrada if pontuacao else None,
+        pontuacao_compreensao=pontuacao.compreensao if pontuacao else None,
     )

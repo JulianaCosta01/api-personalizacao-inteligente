@@ -11,6 +11,7 @@ from application.ports.aluno_repository import IAlunoRepository
 from application.ports.llm import ILLMPort
 from application.ports.perfil_repository import IPerfilRepository
 from core.config import Settings, get_settings
+from domain.perfil.pontuacao import PontuacaoIls
 from infrastructure.database.aluno.aluno_repository import AlunoRepositorySQLAlchemy
 from infrastructure.database.perfil.perfil_repository import PerfilRepositorySQLAlchemy
 from infrastructure.database.session import get_db_session
@@ -23,6 +24,7 @@ from presentation.api.schemas.perfil import (
     PerfilCadastroRequest,
     PerfilListagemResponse,
     PerfilResponse,
+    PontuacaoIlsSchema,
 )
 
 router = APIRouter(
@@ -50,6 +52,17 @@ def _llm(settings: Settings = Depends(get_settings)) -> ILLMPort:
     )
 
 
+def _pontuacao(dados: PontuacaoIlsSchema | None) -> PontuacaoIls | None:
+    if dados is None:
+        return None
+    return PontuacaoIls(
+        estilo_processamento=dados.estilo_processamento,
+        percepcao=dados.percepcao,
+        entrada=dados.entrada,
+        compreensao=dados.compreensao,
+    )
+
+
 @router.post(
     "/{aluno_id}/perfil", response_model=PerfilResponse, status_code=status.HTTP_201_CREATED
 )
@@ -68,6 +81,7 @@ async def cadastrar_perfil(
             percepcao=dados.percepcao,
             entrada=dados.entrada,
             compreensao=dados.compreensao,
+            pontuacao=_pontuacao(dados.pontuacao),
         )
     )
     return PerfilResponse.model_validate(perfil)
