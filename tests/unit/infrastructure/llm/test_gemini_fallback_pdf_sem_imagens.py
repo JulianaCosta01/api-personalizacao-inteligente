@@ -125,9 +125,9 @@ async def test_fallback_preserva_o_texto_e_nao_deixa_marcadores_nem_ancoras(
 
     resultado = await _rodar(adaptador)
 
-    # A montagem com imagens recebeu a âncora (é ela que posiciona a imagem)...
+    # A montagem com imagens recebeu a âncora, que é o que posiciona a imagem
     assert "mpi-ancora" in montagens.com_imagens[0]
-    # ...e a de recuperação recebeu o mesmo texto, sem marcador, sem âncora e sem descrição.
+    # A de recuperação recebeu o mesmo texto, sem marcador, sem âncora e sem descrição
     texto = montagens.sem_imagens[0]
     assert "[[IMAGEM" not in texto and "mpi-ancora" not in texto and "Grafo com" not in texto
     assert "Primeiro parágrafo." in texto and "Segundo parágrafo." in texto

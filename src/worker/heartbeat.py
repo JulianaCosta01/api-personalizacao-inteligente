@@ -39,7 +39,7 @@ def heartbeat_esta_valido(idade_maxima_segundos: float, caminho: Path = _CAMINHO
 
 
 def limite_padrao_segundos() -> float:
-    """Pior caso de um ciclo real: polling + o prazo máximo de UM job (worker_prazo_maximo_job_
+    """Pior caso de um ciclo real: polling + o prazo máximo de um job (worker_prazo_maximo_job_
     segundos, que já engloba as chamadas ao Gemini, as extras de complementação, as imagens e o
     PDF) + margem. O heartbeat só é gravado entre ciclos, então durante um job longo ele envelhece
     até esse limite. Deriva de Settings já existentes, sem introduzir configuração nova.

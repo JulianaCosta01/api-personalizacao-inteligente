@@ -61,7 +61,7 @@ class ProcessamentoRepositorySQLAlchemy(IProcessamentoRepository):
         self, processamento: Processamento, disponivel_em: datetime, tentativas_maximas: int
     ) -> bool:
         # UPDATE condicional atômico (mesma ideia de atualizar_se_dono): só devolve à fila quem
-        # ainda é o dono da reivindicação E ainda tem tentativas. O limite é verificado no próprio
+        # ainda é o dono da reivindicação e ainda tem tentativas. O limite é verificado no próprio
         # SQL, então nem uma corrida entre Workers nem um erro de lógica o ultrapassa.
         instrucao = (
             update(ProcessamentoModel)

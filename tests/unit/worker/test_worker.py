@@ -76,7 +76,7 @@ async def test_ciclo_com_recuperacao_periodica_dispara_apos_intervalo_decorrido(
 
 
 async def test_ciclo_com_recuperacao_periodica_nao_interfere_no_polling_normal() -> None:
-    # A recuperação periódica é uma etapa A MAIS dentro do ciclo, nunca no lugar do
+    # A recuperação periódica é uma etapa adicional dentro do ciclo, nunca no lugar do
     # claim/processamento normal: reivindicar/processar continuam sendo chamados sempre.
     processamento_id = uuid4()
     with (
@@ -543,7 +543,7 @@ def test_worker_nao_sobe_com_cloudflare_ligada_e_id_de_conta_incompleto() -> Non
 
 
 async def test_job_devolvido_a_pendente_preserva_a_mensagem_da_fila() -> None:
-    # PENDENTE (falha transitória) NÃO remove a mensagem: o claim depende dela.
+    # PENDENTE (falha transitória) não remove a mensagem: o claim depende dela.
     class _Caso:
         chave_pdf_gerada = None
 

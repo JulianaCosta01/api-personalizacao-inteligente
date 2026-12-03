@@ -519,8 +519,8 @@ async def test_excecao_inesperada_na_geracao_nao_faz_perder_o_texto(
 async def test_erro_no_pdf_com_imagens_e_tambem_no_pdf_sem_imagens_continua_retornando_none(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A falha SÓ da montagem com imagens agora é recuperada com um PDF só com o texto (ver
-    # test_gemini_fallback_pdf_sem_imagens.py). Aqui as DUAS montagens falham: o erro de PDF não é
+    # Se só a montagem com imagens falha, a recuperação gera um PDF só com o texto (ver
+    # test_gemini_fallback_pdf_sem_imagens.py). Aqui as duas montagens falham: o erro de PDF não é
     # tratado como falha de imagem e segue como qualquer falha do PDF (None, sem PDF inválido).
     from infrastructure.pipeline.erros import ErroDePipeline
 
