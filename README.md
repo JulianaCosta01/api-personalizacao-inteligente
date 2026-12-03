@@ -200,5 +200,5 @@ docker/                # imagens da API e do Worker
 
 ## Autoria
 
-Desenvolvido por **Juliana Costa** ([@JulianaCosta01](https://github.com/JulianaCosta01)), com orientação do Prof. Dr. Tiago Bonini Borchartt (DEINF/UFMA).
+Desenvolvido por **Juliana Costa** ([@JulianaCosta01](https://github.com/JulianaCosta01)) e **Kristiano**, com orientação do Prof. Dr. Tiago Bonini Borchartt (DEINF/UFMA).
 
