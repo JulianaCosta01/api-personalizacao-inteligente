@@ -1,5 +1,4 @@
 """
-limpar_latex.py
 Converte notação LaTeX inline ($...$) em texto Unicode legível para humanos.
 Uso: python limpar_latex.py material.md [material_limpo.md]
 """
@@ -7,7 +6,6 @@ Uso: python limpar_latex.py material.md [material_limpo.md]
 import re
 import sys
 
-# Mapa de símbolos LaTeX → Unicode/texto legível
 SIMBOLOS = {
     r'\to': '→',
     r'\rightarrow': '→',
@@ -60,21 +58,20 @@ def converter_expressao_latex(expr: str) -> str:
     """Converte uma expressão LaTeX individual em texto Unicode."""
     resultado = expr
 
-    # Substituir símbolos (ordenar por tamanho descendente para evitar conflitos parciais)
+    # Mais longos primeiro: senão \in trocaria o começo de \infty
     for latex, unicode_char in sorted(SIMBOLOS.items(), key=lambda x: -len(x[0])):
         resultado = resultado.replace(latex, unicode_char)
 
-    # Remover comandos \text{...} mantendo conteúdo
+    # Comandos de formatação de texto ficam só com o conteúdo
     resultado = re.sub(r'\\text\{([^}]*)\}', r'\1', resultado)
     resultado = re.sub(r'\\textbf\{([^}]*)\}', r'\1', resultado)
     resultado = re.sub(r'\\textit\{([^}]*)\}', r'\1', resultado)
     resultado = re.sub(r'\\mathbf\{([^}]*)\}', r'\1', resultado)
 
-    # Remover \overline{X} → X̅ (com combining overline) ou simplificar para ¬X
+    # Barra superior vira negação: \overline{X} e \bar{X} saem como ¬X
     resultado = re.sub(r'\\overline\{([^}]*)\}', r'¬\1', resultado)
     resultado = re.sub(r'\\bar\{([^}]*)\}', r'¬\1', resultado)
 
-    # Limpar espaços duplos residuais
     resultado = re.sub(r'  +', ' ', resultado)
 
     return resultado.strip()
@@ -87,10 +84,10 @@ def processar_markdown(texto: str) -> str:
         expr = match.group(1)
         return converter_expressao_latex(expr)
 
-    # Substituir $...$ (inline math) — não-guloso
+    # Fórmulas em linha, $...$
     resultado = re.sub(r'\$([^$]+?)\$', substituir_inline, texto)
 
-    # Substituir $$...$$ (display math) — caso exista
+    # Fórmulas em destaque, $$...$$
     def substituir_display(match):
         expr = match.group(1)
         return converter_expressao_latex(expr)
@@ -111,12 +108,10 @@ def main():
     with open(entrada, 'r', encoding='utf-8') as f:
         conteudo = f.read()
 
-    # Contar ocorrências antes
     ocorrencias_antes = len(re.findall(r'\$[^$]+?\$', conteudo))
 
     conteudo_limpo = processar_markdown(conteudo)
 
-    # Contar ocorrências depois
     ocorrencias_depois = len(re.findall(r'\$[^$]+?\$', conteudo_limpo))
 
     with open(saida, 'w', encoding='utf-8') as f:

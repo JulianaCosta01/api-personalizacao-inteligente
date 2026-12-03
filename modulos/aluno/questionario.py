@@ -1,4 +1,3 @@
-# questionario.py
 # Questionário Reduzido de Felder-Silverman
 # Baseado no Artigo 3 - Troussas et al. (Entropy 2020)
 

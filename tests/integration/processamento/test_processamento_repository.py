@@ -270,7 +270,9 @@ async def test_liberar_presos_nao_afeta_processamento_pendente_ou_concluido(
 
     liberados = await repositorio.liberar_presos(timedelta(seconds=0))
 
-    assert liberados == []
+    # A liberação vale para o banco inteiro; o teste só responde pelos próprios registros
+    assert pendente.id not in liberados
+    assert concluido.id not in liberados
 
 
 # Posse da execução e tentativas

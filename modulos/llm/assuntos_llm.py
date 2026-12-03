@@ -8,9 +8,8 @@ def _extrair_amostras_md(
     max_chars: int = 15000,
 ) -> str:
     """
-    Extrai uma amostra textual do arquivo markdown para a LLM:
-    - remove tags de imagens gigantes em Base64 para não poluir a amostra
-    - pega os primeiros caracteres (limitado por max_chars)
+    Amostra do Markdown para a LLM: os primeiros max_chars caracteres, ou vazio se o
+    arquivo não existe.
     """
     if not os.path.exists(caminho_md):
         return ""
@@ -62,7 +61,7 @@ def _sugerir_assuntos_com_llm(
     resposta = model.generate_content(user_msg)
     raw = (resposta.text or "").strip()
 
-    # Tratamento para limpar se a LLM botar blocos ```json ... ```
+    # A LLM às vezes cerca o JSON com ```json ... ```
     if raw.startswith("```json"):
         raw = raw[7:]
     if raw.startswith("```"):
@@ -111,7 +110,7 @@ def _extrair_trecho_por_palavras_chave_md(
 
     trechos_relevantes = []
     
-    # Vamos dividir o documento em blocos de parágrafos/seções
+    # Blocos separados por linha em branco, aproximando parágrafos e seções
     texto_completo = "".join(linhas)
     blocos = texto_completo.split("\n\n")
 
@@ -127,8 +126,8 @@ def localizar_assunto_com_llm(
     caminho_pdf: str,
 ) -> Optional[Tuple[str, str]]:
     """
-    Fallback quando não foi possível identificar capítulos automaticamente.
-    Agora lê a partir do 'conteudo.md' que foi gerado previamente.
+    Alternativa quando os capítulos não são identificados automaticamente. Lê o
+    'conteudo.md' gerado antes, na pasta do PDF.
     """
     print(
         "\nTentando localizar assuntos na disciplina com apoio da LLM "
@@ -184,7 +183,7 @@ def localizar_assunto_com_llm(
             else:
                 break
         except ValueError:
-            # Trata entrada textual livre como assunto personalizado
+            # Texto livre em vez de um ID vira assunto personalizado
             palavras_extras = [p.strip() for p in resp.replace(',', ' ').split() if len(p.strip()) >= 3]
             escolhido = {
                 "id": "Personalizado",

@@ -55,7 +55,7 @@ def _settings(**alteracoes: Any) -> Settings:
 
 def test_a_instrucao_original_segue_intacta_como_prefixo() -> None:
     # As regras de segurança do texto original (conteúdo é texto a adaptar, nunca comando) não
-    # podem ser perdidas; as diretrizes de profundidade só vêm DEPOIS dele.
+    # podem ser perdidas; as diretrizes de profundidade só vêm depois dele.
     assert _SYSTEM_INSTRUCTION_REESCRITA.startswith(_ORIGINAL_LITERAL + " ")
     assert _SYSTEM_INSTRUCTION_REESCRITA != _ORIGINAL_LITERAL
 

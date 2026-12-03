@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from infrastructure.imagens.prazo_total import MARGEM_MINIMA_PARA_INICIAR_SEGUNDOS
 
-# Cloudflare: o ID da conta e o nome do modelo entram no CAMINHO da URL da API, então só o formato
+# Cloudflare: o ID da conta e o nome do modelo entram no caminho da URL da API, então só o formato
 # conhecido é aceito (nunca um valor livre). ID de conta: 32 caracteres hexadecimais.
 PADRAO_ID_DE_CONTA_CLOUDFLARE = re.compile(r"[0-9a-fA-F]{32}")
 PADRAO_MODELO_CLOUDFLARE = re.compile(r"@cf/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*")
@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # Worker; o caminho síncrono do Perfil segue limitado a gemini_timeout_segundos.
     gemini_timeout_total_segundos: float = 45.0
     # Reescrita curta ou incompleta (ver GeminiAdapter._motivo_de_insuficiencia): quantas chamadas
-    # EXTRAS ao modelo são permitidas para obter uma versão completa (0 desliga) e a proporção
+    # extras ao modelo são permitidas para obter uma versão completa (0 desliga) e a proporção
     # mínima da resposta em relação ao tamanho do original abaixo da qual ela é "curta".
     gemini_reescrita_complemento_tentativas: int = Field(default=1, ge=0, le=2)
     gemini_reescrita_proporcao_minima: float = Field(default=0.8, gt=0, le=3.0)
@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     # modelo da Cloudflare são opcionais enquanto a flag estiver desligada, para não exigir
     # configuração nova de quem não usa o recurso; ligar a flag sem eles falha na inicialização.
     imagens_geradas_habilitadas: bool = False
-    # Teto de UMA imagem, incluindo a repetição. O tempo-limite de uma tentativa é
+    # Teto de cada imagem, incluindo a repetição. O tempo-limite de uma tentativa é
     # CLOUDFLARE_IMAGE_TIMEOUT_SEGUNDOS, e este valor não pode ser menor que ele.
     imagens_timeout_total_segundos: float = Field(default=120.0, gt=0, le=600)
     # Orçamento compartilhado por todas as imagens de um material: começa uma vez e não reinicia
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     imagens_max_por_material: int = Field(default=1, ge=1, le=5)
     # Único provedor de imagens suportado: Cloudflare Workers AI. O campo existe para que a variável
     # IMAGENS_PROVEDOR=cloudflare continue válida; qualquer outro valor falha na inicialização.
-    # As credenciais abaixo só são exigidas com o recurso LIGADO.
+    # As credenciais abaixo só são exigidas com o recurso ligado.
     imagens_provedor: Literal["cloudflare"] = "cloudflare"
     cloudflare_account_id: str | None = None
     cloudflare_api_token: SecretStr | None = None
@@ -88,13 +88,13 @@ class Settings(BaseSettings):
     cloudflare_image_model: str | None = None
     # Passos de difusão do FLUX.1 schnell: máximo 8 (documentação); mais passos, mais Neurons.
     cloudflare_image_steps: int = Field(default=4, ge=1, le=8)
-    # Tempo-limite de uma tentativa; o teto de UMA imagem segue em IMAGENS_TIMEOUT_TOTAL_SEGUNDOS.
+    # Tempo-limite de uma tentativa; o teto de cada imagem segue em IMAGENS_TIMEOUT_TOTAL_SEGUNDOS.
     cloudflare_image_timeout_segundos: float = Field(default=60.0, gt=0, le=300)
     # Intervalo entre tentativas de claim quando a fila está vazia, e idade máxima de
     # um Processamento em_processamento antes de ser considerado preso e reaberto no startup.
     worker_intervalo_polling_segundos: float = 5.0
     worker_idade_maxima_presos_segundos: float = 600.0
-    # Prazo máximo de UM job (da reivindicação ao fim): estourado, o job é cancelado e termina em
+    # Prazo máximo de cada job (da reivindicação ao fim): estourado, o job é cancelado e termina em
     # erro. Precisa ser menor que a idade em que a recuperação considera o job preso, senão a
     # recuperação poderia devolvê-lo à fila enquanto ainda roda.
     worker_prazo_maximo_job_segundos: float = Field(default=420.0, gt=0)

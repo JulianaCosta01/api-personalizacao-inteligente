@@ -94,6 +94,6 @@ def test_gerar_pdf_entrega_ao_weasyprint_exatamente_o_html_e_as_folhas_montados(
 
 
 def test_html_bruto_no_markdown_nao_e_sanitizado_aqui() -> None:
-    # Documenta o limite desta função: ela NÃO sanitiza. Servir ao navegador exige sanitização.
+    # Limite desta função: ela não sanitiza, e servir o HTML ao navegador exige sanitização
     html = montar_documento_html("<script>alert(1)</script>\n", incluir_capa=False)
     assert "<script>alert(1)</script>" in html

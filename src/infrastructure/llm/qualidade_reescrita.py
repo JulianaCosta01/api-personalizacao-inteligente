@@ -1,6 +1,6 @@
 """Heurísticas locais e baratas para detectar uma reescrita insuficiente.
 
-Não provam qualidade, só decidem se vale UMA chamada extra. Fidelidade semântica não é
+Não provam qualidade, só decidem se vale uma única chamada extra. Fidelidade semântica não é
 avaliada aqui.
 """
 
@@ -71,7 +71,7 @@ def cobertura_de_conceitos(original: str, resposta: str) -> float | None:
 
 
 def elementos_pedagogicos_ausentes(resposta: str) -> list[str]:
-    """Quais dos três elementos (exemplos, prática, erros comuns) NÃO aparecem na resposta."""
+    """Quais dos três elementos (exemplos, prática, erros comuns) faltam na resposta"""
     texto = _normalizar(resposta)
     presentes = {
         "exemplos": bool(_EXEMPLOS.search(texto)),
@@ -84,11 +84,12 @@ def elementos_pedagogicos_ausentes(resposta: str) -> list[str]:
 def motivo_de_insuficiencia(
     original: str, resposta: str, status: object, proporcao_minima: float
 ) -> str | None:
-    """`None` = suficiente; senão, um código curto do motivo (nunca o texto).
+    """Código curto do motivo (nunca o texto), ou `None` quando a resposta é suficiente
 
-    Ordem: truncada (sempre insuficiente) → tamanho em relação ao original → conceitos do original
-    perdidos → ausência de elementos pedagógicos (exige 2 de 3 entre exemplos, prática e erros
-    comuns, e só em originais longos, onde esses elementos são pertinentes).
+    Ordem das verificações: resposta truncada (sempre insuficiente), tamanho em relação ao
+    original, conceitos do original perdidos e ausência de elementos pedagógicos (exige 2 de 3
+    entre exemplos, prática e erros comuns, e só em originais longos, onde esses elementos são
+    pertinentes).
     """
     if status == "incomplete":
         return "resposta_incompleta"

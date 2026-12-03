@@ -1,5 +1,4 @@
-# gemini_config.py
-# Configuração dinâmica do modelo Gemini com suporte a Fallback e Seleção Manual
+# Modelo Gemini escolhido no terminal, com troca para o próximo da lista quando falha
 
 import os
 import time
@@ -13,13 +12,13 @@ warnings.filterwarnings("ignore")
 load_dotenv()
 
 class QuotaExceededError(Exception):
-    """Exceção personalizada para quando a cota do Gemini é esgotada em todos os modelos."""
+    """Todos os modelos da lista falharam, por cota ou por outro erro"""
     pass
 
 class SmartModel:
     """
-    Wrapper para o GenerativeModel que implementa fallback automático entre modelos.
-    Se um modelo falhar (por cota ou erro de token), tenta o próximo da lista.
+    Repassa a chamada ao GenerativeModel atual e passa ao próximo da lista quando ele
+    esgota as retentativas de limite ou levanta qualquer outro erro.
     """
     def __init__(self, model_names: List[str], system_instruction: Optional[str] = None):
         self.model_names = model_names
@@ -31,7 +30,7 @@ class SmartModel:
         nome = self.model_names[self.current_model_index]
         print(f"[SmartModel] Ativando modelo: {nome.replace('models/', '')}")
         
-        # Configuração de segurança para evitar bloqueios em conteúdos acadêmicos
+        # Filtros de segurança desligados para o modelo não bloquear conteúdo acadêmico
         safety_settings = [
             {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
             {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
@@ -61,13 +60,13 @@ class SmartModel:
                         time.sleep(espera)
                     else:
                         print(f"\n[!] Limite persistente no modelo {self.model_names[self.current_model_index]}. Tentando fallback para o próximo modelo...")
-                        break # Tenta o próximo modelo da lista
+                        break
                 
                 except Exception as e:
                     print(f"\n[!] Erro inesperado no modelo {self.model_names[self.current_model_index]}: {e}")
-                    break # Tenta o próximo modelo
+                    break
 
-            # Se chegou aqui, o modelo atual falhou. Muda para o próximo.
+            # Limite persistente ou erro inesperado: segue para o próximo modelo
             self.current_model_index += 1
             if self.current_model_index < len(self.model_names):
                 self._instanciar_modelo()
@@ -90,7 +89,7 @@ def criar_modelo(system_instruction: Optional[str] = None) -> SmartModel:
     api_key = get_api_key()
     genai.configure(api_key=api_key)
 
-    # 1. Obter modelos que suportam geração de conteúdo
+    # Só modelos com generateContent; se a listagem falhar, dois modelos fixos
     try:
         modelos_na_api = [m.name for m in genai.list_models() 
                           if "generateContent" in m.supported_generation_methods]
@@ -98,7 +97,6 @@ def criar_modelo(system_instruction: Optional[str] = None) -> SmartModel:
         print(f"Erro ao listar modelos: {e}")
         modelos_na_api = ["models/gemini-1.5-flash", "models/gemini-1.5-pro"]
 
-    # 2. Exibir menu de seleção para o usuário
     print("\n" + "="*60)
     print("   SELEÇÃO DE MODELO GEMINI")
     print("="*60)

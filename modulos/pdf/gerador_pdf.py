@@ -1,4 +1,3 @@
-# gerador_pdf.py
 import os
 import markdown
 from weasyprint import HTML
@@ -116,7 +115,7 @@ def gerar_pdf(
     try:
         import sys
         
-        # Redireciona a STDERR (fd=2) do sistema para esconder GLib warnings em C no macOS
+        # No macOS a GLib escreve avisos direto no fd 2, descartados durante a geração
         sys.stderr.flush()
         devnull_fd = os.open(os.devnull, os.O_WRONLY)
         old_stderr_fd = os.dup(2)
@@ -125,7 +124,7 @@ def gerar_pdf(
         try:
             HTML(string=styled_html).write_pdf(caminho_pdf)
         finally:
-            os.dup2(old_stderr_fd, 2) # Restaura original
+            os.dup2(old_stderr_fd, 2)
             os.close(devnull_fd)
             os.close(old_stderr_fd)
             

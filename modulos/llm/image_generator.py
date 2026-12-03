@@ -2,8 +2,8 @@ import re
 
 def processar_imagens(texto_markdown: str) -> str:
     """
-    Varre o texto em busca de tags [SUGESTAO_IMAGEM: descrição] e as formata 
-    apenas como um bloco de texto para que o usuário possa gerar manualmente em outra IA.
+    Troca cada tag [SUGESTAO_IMAGEM: descrição] por um bloco de texto com a sugestão.
+    Nenhuma imagem é gerada: o usuário gera manualmente em outra IA.
     """
     padrao = r'\[SUGESTAO_IMAGEM:\s*(.*?)\]'
     

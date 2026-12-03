@@ -1,4 +1,3 @@
-# rewrite.py
 # Adaptação do material didático ao perfil de aprendizagem do aluno
 # Adaptado de Vaccaro et al. (2025)
 
@@ -9,8 +8,8 @@ from modulos.llm.gemini_config import criar_modelo
 
 def adaptar_material(dimensoes: dict, assunto: str, texto: str) -> str:
     """
-    Adapta o material didático ao perfil de aprendizagem do aluno.
-    Divide o texto em blocos para garantir cobertura total e profundidade.
+    Adapta o material didático ao perfil de aprendizagem do aluno, um bloco do texto
+    por chamada ao modelo.
 
     Parâmetros:
     dimensoes: dicionário com as 4 dimensões do Felder-Silverman
@@ -24,11 +23,10 @@ def adaptar_material(dimensoes: dict, assunto: str, texto: str) -> str:
     print("\n***\nInicializando Rewrite com Chunking:")
     start_time = time.time()
 
-    # Extrair sumário de tópicos para dar contexto global a todos os blocos
+    # Os títulos do Markdown formam um sumário que acompanha todos os blocos
     headers = re.findall(r'^#+\s+(.*)', texto, re.MULTILINE)
     sumario = "\n".join([f"- {h}" for h in headers])
 
-    # System message do Rewrite
     rewrite_sys_msg = (
         "# Role: Especialista em Design Instrucional e Teoria de Felder-Silverman\n\n"
         "## Missão\n"
@@ -83,7 +81,7 @@ def adaptar_material(dimensoes: dict, assunto: str, texto: str) -> str:
         "Símbolos Unicode devem servir apenas como apoio visual secundário entre parênteses ou em blocos explicados."
     )
 
-    # Reduzimos o tamanho do bloco para garantir maior estabilidade e evitar respostas vazias
+    # Bloco menor para reduzir respostas vazias ou instáveis do modelo
     tamanho_bloco = 8000
     blocos = [texto[i : i + tamanho_bloco] for i in range(0, len(texto), tamanho_bloco)]
     
@@ -103,7 +101,7 @@ def adaptar_material(dimensoes: dict, assunto: str, texto: str) -> str:
 
         try:
             response = model.generate_content(contexto_bloco)
-            # Verificação de segurança: se a resposta não tem texto, tenta capturar o motivo
+            # Resposta bloqueada ou vazia: registra o finish_reason e mantém o bloco original
             if not response.candidates or not response.candidates[0].content.parts:
                  print(f"Aviso: Bloco {i+1} retornou resposta vazia. Finish Reason: {response.candidates[0].finish_reason}")
                  material_total.append(f"\n[AVISO: O conteúdo deste bloco não pôde ser adaptado pela IA (Bloqueio ou Resposta Vazia)]\n\n{bloco}")
@@ -111,7 +109,7 @@ def adaptar_material(dimensoes: dict, assunto: str, texto: str) -> str:
                 material_total.append(response.text)
             
             if len(blocos) > 1:
-                time.sleep(2) # Aumentado para 2s para evitar exaustão de cota
+                time.sleep(2) # Pausa entre blocos para não esgotar a cota
         except Exception as e:
             print(f"Erro ao processar bloco {i+1}: {e}")
             material_total.append(f"\n[ERRO NA ADAPTAÇÃO: {e}]\n")

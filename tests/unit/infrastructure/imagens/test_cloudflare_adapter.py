@@ -273,7 +273,7 @@ async def test_retry_after_invalido_usa_a_espera_padrao() -> None:
     assert padrao <= espera.valores[0] <= padrao + cloudflare_adapter._JITTER_MAXIMO_SEGUNDOS
 
 
-# Erros que NUNCA repetem (cota diária, configuração)
+# Erros que nunca são repetidos (cota diária, configuração)
 
 
 @pytest.mark.parametrize(
